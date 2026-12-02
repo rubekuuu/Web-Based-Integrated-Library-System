@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { createSessionToken, hasSessionSecret, SESSION_COOKIE, SESSION_MAX_AGE, verifyAdminCredentials } from "@/lib/auth"
+import { createSessionToken, hasSessionSecret, SESSION_COOKIE, SESSION_MAX_AGE, STUDENT_SESSION_COOKIE, verifyAdminCredentials } from "@/lib/auth"
 
 export async function POST(request: Request) {
   if (!hasSessionSecret()) {
@@ -32,6 +32,13 @@ export async function POST(request: Request) {
     sameSite: "lax",
     path: "/",
     maxAge: SESSION_MAX_AGE,
+  })
+  response.cookies.set(STUDENT_SESSION_COOKIE, "", {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: 0,
   })
   return response
 }
