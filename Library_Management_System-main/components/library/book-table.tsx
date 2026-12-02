@@ -1,19 +1,31 @@
 "use client"
 
 import { useState } from "react"
-import type { Book } from "@/lib/types"
+import useSWR from "swr"
+import type { Book, BookRatingSummary } from "@/lib/types"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
 import { BookCover } from "./book-cover"
-import { Pencil, Trash2, Search, ChevronUp, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react"
+import { Pencil, Trash2, Search, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Send, Star } from "lucide-react"
+import { MAX_BORROWED_BOOKS_PER_PATRON } from "@/lib/constants"
+import { useToast } from "@/hooks/use-toast"
 
 const PAGE_SIZE = 20
+const fetchRatings = async (url: string): Promise<BookRatingSummary[]> => {
+  const response = await fetch(url)
+  const data = await response.json()
+  if (!response.ok) throw new Error(data?.message || "Unable to load book ratings.")
+  return data
+}
+
 interface BookTableProps {
   books: Book[]
+  role: "admin" | "student"
   onEdit: (book: Book) => void
   onDelete: (book: Book) => void
+  onRequestBorrow: (book: Book) => void
 }
 
 type SortField = "id" | "title" | "author" | "genre" | "year" | "status" | "due_return_date"
@@ -40,13 +52,61 @@ function formatBorrowedDate(value: string | null) {
   }).format(date)
 }
 
-export function BookTable({ books, onEdit, onDelete }: BookTableProps) {
+export function BookTable({ books, role, onEdit, onDelete, onRequestBorrow }: BookTableProps) {
   const safeBooks = Array.isArray(books) ? books : []
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState<"all" | "Available" | "Checked Out" | "Overdue">("all")
   const [sortField, setSortField] = useState<SortField>("id")
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc")
   const [page, setPage] = useState(1)
+  const [savingRatingBookId, setSavingRatingBookId] = useState<number | null>(null)
+  const { toast } = useToast()
+  const { data: bookRatings, error: ratingsError, mutate: mutateRatings } = useSWR<BookRatingSummary[]>(
+    "/api/ratings",
+    fetchRatings,
+    { refreshInterval: 15000 },
+  )
+  const ratingsByBookId = new Map((bookRatings ?? []).map((rating) => [rating.book_id, rating]))
+
+  const handleRate = async (bookId: number, rating: number) => {
+    setSavingRatingBookId(bookId)
+    try {
+      let response: Response
+      try {
+        response = await fetch("/api/ratings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ bookId, rating }),
+        })
+      } catch {
+        toast({ title: "Unable to save rating", description: "Please check your connection and try again.", variant: "destructive" })
+        return
+      }
+
+      const result = await response.json().catch(() => null)
+      if (!response.ok || !result?.success) {
+        toast({
+          title: "Unable to save rating",
+          description: result?.message || `The server returned an error (${response.status}).`,
+          variant: "destructive",
+        })
+        return
+      }
+
+      toast({ title: "Rating saved", description: `You rated this book ${rating} out of 5 stars.` })
+      try {
+        await mutateRatings()
+      } catch {
+        toast({
+          title: "Rating saved",
+          description: "Your rating was saved, but the latest ratings could not be refreshed.",
+          variant: "destructive",
+        })
+      }
+    } finally {
+      setSavingRatingBookId(null)
+    }
+  }
 
   const filteredBooks = safeBooks
     .filter((book) => {
@@ -153,7 +213,7 @@ export function BookTable({ books, onEdit, onDelete }: BookTableProps) {
       </div>
 
       <div className="rounded-lg border border-border bg-card text-card-foreground shadow-sm">
-        <Table className="min-w-[68.5rem] table-fixed">
+        <Table className="min-w-[92rem] table-fixed">
           <TableHeader>
             <TableRow>
               <TableHead className="w-16 cursor-pointer" onClick={() => handleSort("id")}>
@@ -162,6 +222,7 @@ export function BookTable({ books, onEdit, onDelete }: BookTableProps) {
               <TableHead className="w-[15rem] cursor-pointer" onClick={() => handleSort("title")}>
                 <div className="flex items-center gap-1">Title <SortIcon field="title" /></div>
               </TableHead>
+              <TableHead className="w-[10.5rem]">Rating</TableHead>
               <TableHead className="w-[8.5rem] cursor-pointer" onClick={() => handleSort("author")}>
                 <div className="flex items-center gap-1">Author <SortIcon field="author" /></div>
               </TableHead>
@@ -178,15 +239,13 @@ export function BookTable({ books, onEdit, onDelete }: BookTableProps) {
               <TableHead className="w-[6.5rem] cursor-pointer" onClick={() => handleSort("due_return_date")}>
                 <div className="flex items-center gap-1">Due Date <SortIcon field="due_return_date" /></div>
               </TableHead>
-              <TableHead className="sticky right-0 z-20 w-[6.5rem] bg-muted/50 text-right">
-                Actions
-              </TableHead>
+              <TableHead className="sticky right-0 z-20 w-[9rem] bg-muted/50 text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {filteredBooks.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={9} className="h-24 text-center text-muted-foreground">
+                <TableCell colSpan={10} className="h-24 text-center text-muted-foreground">
                   No books found.
                 </TableCell>
               </TableRow>
@@ -197,6 +256,7 @@ export function BookTable({ books, onEdit, onDelete }: BookTableProps) {
                   <TableCell className="w-[15rem] max-w-[15rem] overflow-hidden">
                     <div className="flex min-w-0 items-center gap-3">
                       <BookCover
+                        bookId={book.id}
                         src={book.cover_image}
                         title={book.title}
                         author={book.author}
@@ -209,6 +269,60 @@ export function BookTable({ books, onEdit, onDelete }: BookTableProps) {
                       </span>
                     </div>
                   </TableCell>
+                  {(() => {
+                    const summary = ratingsByBookId.get(book.id)
+                    const canRate = role === "student" && summary?.can_rate === true
+                    const shownRating = canRate
+                      ? summary?.my_rating ?? 0
+                      : Math.round(summary?.average_rating ?? 0)
+                    return (
+                      <TableCell className="w-[10.5rem]">
+                        <div className="flex items-center gap-1">
+                          <div
+                            className="flex items-center"
+                            role={canRate ? "group" : "img"}
+                            aria-label={canRate ? `Rate ${book.title}` : `Average rating for ${book.title}`}
+                          >
+                            {Array.from({ length: 5 }, (_, index) => {
+                              const value = index + 1
+                              const star = (
+                                <Star
+                                  className={`h-4 w-4 ${value <= shownRating ? "fill-amber-400 text-amber-500" : "text-slate-300 dark:text-slate-600"}`}
+                                  aria-hidden="true"
+                                />
+                              )
+                              return canRate ? (
+                                <button
+                                  key={value}
+                                  type="button"
+                                  className="rounded-sm p-0.5 transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 disabled:cursor-wait disabled:opacity-50"
+                                  aria-label={`Rate ${book.title} ${value} out of 5 stars`}
+                                  disabled={savingRatingBookId === book.id}
+                                  onClick={() => void handleRate(book.id, value)}
+                                >
+                                  {star}
+                                </button>
+                              ) : (
+                                <span key={value}>{star}</span>
+                              )
+                            })}
+                          </div>
+                          <span className="text-xs tabular-nums text-muted-foreground">
+                            {summary?.average_rating == null ? "—" : summary.average_rating.toFixed(1)}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
+                          {role === "student"
+                            ? canRate
+                              ? summary?.my_rating == null
+                                ? "Rate after reading"
+                                : `Your rating: ${summary.my_rating}/5`
+                              : "Borrow to rate"
+                            : `${summary?.rating_count ?? 0} rating${summary?.rating_count === 1 ? "" : "s"}`}
+                        </p>
+                      </TableCell>
+                    )
+                  })()}
                   <TableCell className="w-[8.5rem] max-w-[8.5rem] overflow-hidden">
                     <span className="block truncate" title={book.author}>{book.author}</span>
                   </TableCell>
@@ -236,20 +350,49 @@ export function BookTable({ books, onEdit, onDelete }: BookTableProps) {
                   <TableCell className={`w-[6.5rem] text-sm ${book.is_overdue ? "font-medium text-red-600" : "text-muted-foreground"}`}>
                     {book.due_return_date || "-"}
                   </TableCell>
-                  <TableCell className="sticky right-0 z-10 w-[6.5rem] bg-card text-right group-hover:bg-zinc-100/70 dark:group-hover:bg-zinc-800/60">
-                    <div className="flex justify-end gap-2">
-                      <Button variant="ghost" size="icon" onClick={() => onEdit(book)}>
-                        <Pencil className="h-4 w-4" />
-                      </Button>
+                  <TableCell className="sticky right-0 z-10 w-[9rem] bg-card text-right group-hover:bg-zinc-100/70 dark:group-hover:bg-zinc-800/60">
+                    {role === "admin" ? (
+                      <div className="flex justify-end gap-2">
+                        <Button variant="ghost" size="icon" onClick={() => onEdit(book)} aria-label={`Edit ${book.title}`}>
+                          <Pencil className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => onDelete(book)}
+                          disabled={book.status === "Checked Out" || (book.reservation_count ?? 0) > 0}
+                          aria-label={`Delete ${book.title}`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    ) : (
                       <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => onDelete(book)}
-                        disabled={book.status === "Checked Out"}
+                        size="sm"
+                        variant={book.my_request_status === "pending" ? "secondary" : "default"}
+                        className={book.my_request_status === "pending" ? "" : "bg-emerald-600 text-white hover:bg-emerald-700"}
+                        disabled={
+                          book.status !== "Available" ||
+                          book.my_request_status === "pending" ||
+                          book.student_borrow_limit_reached === true
+                        }
+                        title={
+                          book.student_borrow_limit_reached
+                            ? `You have reached the ${MAX_BORROWED_BOOKS_PER_PATRON}-book limit. Return a book before requesting another.`
+                            : undefined
+                        }
+                        onClick={() => onRequestBorrow(book)}
                       >
-                        <Trash2 className="h-4 w-4" />
+                        <Send className="mr-1 h-3.5 w-3.5" />
+                        {book.my_request_status === "pending"
+                          ? "Requested"
+                          : book.student_borrow_limit_reached
+                            ? "Limit reached"
+                            : book.status === "Available"
+                              ? "Request"
+                              : "Unavailable"}
                       </Button>
-                    </div>
+                    )}
                   </TableCell>
                 </TableRow>
               ))
@@ -257,6 +400,11 @@ export function BookTable({ books, onEdit, onDelete }: BookTableProps) {
           </TableBody>
         </Table>
       </div>
+      {ratingsError && (
+        <p role="alert" className="mt-3 text-sm text-destructive">
+          Unable to load book ratings: {ratingsError.message}
+        </p>
+      )}
       <p className="text-sm text-muted-foreground">
         Showing {firstResult}–{lastResult} of {filteredBooks.length} matching books ({safeBooks.length} total)
       </p>

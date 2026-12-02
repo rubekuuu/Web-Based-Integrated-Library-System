@@ -1,5 +1,7 @@
 'use client'
 
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useToast } from '@/hooks/use-toast'
 import {
   Toast,
@@ -12,8 +14,13 @@ import {
 
 export function Toaster() {
   const { toasts } = useToast()
+  const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null)
 
-  return (
+  useEffect(() => {
+    setPortalTarget(document.body)
+  }, [])
+
+  return portalTarget ? createPortal(
     <ToastProvider>
       {toasts.map(function ({ id, title, description, action, ...props }) {
         return (
@@ -30,6 +37,7 @@ export function Toaster() {
         )
       })}
       <ToastViewport />
-    </ToastProvider>
-  )
+    </ToastProvider>,
+    portalTarget,
+  ) : null
 }

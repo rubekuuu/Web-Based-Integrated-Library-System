@@ -121,7 +121,12 @@ export function PatronTable({ patrons, books, onEdit, onDelete, onExtend }: Patr
               pagePatrons.map((patron) => (
                 <TableRow key={patron.id}>
                   <TableCell className="font-medium">{patron.id}</TableCell>
-                  <TableCell className="font-medium">{patron.name}</TableCell>
+                  <TableCell className="font-medium">
+                    <span className="block">{patron.name}</span>
+                    <span className={`text-xs font-normal ${patron.has_login ? "text-emerald-700 dark:text-emerald-300" : "text-muted-foreground"}`}>
+                      {patron.has_login ? "Student login enabled" : "Student login not set"}
+                    </span>
+                  </TableCell>
                   <TableCell>
                     <Button
                       variant="outline"

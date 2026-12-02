@@ -11,6 +11,7 @@ import { ThemeToggle } from "./theme-toggle"
 
 export function AdminLoginForm() {
   const router = useRouter()
+  const [accountType, setAccountType] = useState<"admin" | "student">("student")
   const [showPassword, setShowPassword] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState("")
@@ -23,7 +24,7 @@ export function AdminLoginForm() {
     const formData = new FormData(event.currentTarget)
     let response: Response
     try {
-      response = await fetch("/api/auth/login", {
+      response = await fetch(accountType === "admin" ? "/api/auth/login" : "/api/auth/student-login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -109,21 +110,41 @@ export function AdminLoginForm() {
               <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100 dark:bg-emerald-950 dark:text-emerald-300 dark:ring-emerald-900">
                 <LockKeyhole className="h-5 w-5" />
               </div>
-              <p className="mb-2 text-sm font-medium text-muted-foreground">Administrator portal</p>
+              <div className="mb-5 grid grid-cols-2 rounded-lg bg-muted p-1" role="group" aria-label="Choose account type">
+                <button
+                  type="button"
+                  aria-pressed={accountType === "admin"}
+                  onClick={() => { setAccountType("admin"); setError("") }}
+                  className={`rounded-md px-3 py-2 text-sm font-medium transition-colors ${accountType === "admin" ? "bg-white text-foreground shadow-sm dark:bg-slate-800" : "text-muted-foreground"}`}
+                >
+                  Admin
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={accountType === "student"}
+                  onClick={() => { setAccountType("student"); setError("") }}
+                  className={`rounded-md px-3 py-2 text-sm font-medium transition-colors ${accountType === "student" ? "bg-white text-foreground shadow-sm dark:bg-slate-800" : "text-muted-foreground"}`}
+                >
+                  Student
+                </button>
+              </div>
+              <p className="mb-2 text-sm font-medium text-muted-foreground">{accountType === "admin" ? "Administrator portal" : "Student portal"}</p>
               <h2 className="text-3xl font-semibold tracking-tight">Welcome back</h2>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">Sign in with the admin credentials provided to you.</p>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                {accountType === "admin" ? "Sign in with the admin credentials provided to you." : "Sign in with the student ID and password provided by your administrator."}
+              </p>
             </div>
 
             <form className="space-y-5" onSubmit={handleSubmit}>
               <div className="space-y-2">
-                <label htmlFor="adminId" className="text-sm font-medium">Admin user ID</label>
+                <label htmlFor="adminId" className="text-sm font-medium">{accountType === "admin" ? "Admin user ID" : "Student ID"}</label>
                 <div className="relative">
                   <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     id="adminId"
                     name="adminId"
                     autoComplete="username"
-                    placeholder="Enter your admin ID"
+                    placeholder={`Enter your ${accountType} ID`}
                     className="h-11 pl-10"
                     required
                   />
@@ -160,13 +181,13 @@ export function AdminLoginForm() {
               )}
 
               <Button type="submit" className="h-11 w-full bg-emerald-600 text-white hover:bg-emerald-700" disabled={isSubmitting}>
-                {isSubmitting ? "Signing in..." : "Sign in to dashboard"}
+                {isSubmitting ? "Signing in..." : `Sign in as ${accountType}`}
                 {!isSubmitting && <ArrowRight className="ml-auto h-4 w-4" />}
               </Button>
             </form>
 
             <p className="mt-8 border-t pt-5 text-center text-xs leading-5 text-muted-foreground">
-              Admin accounts are created and managed by your library administrator.
+              {accountType === "admin" ? "Admin accounts are created and managed by your library administrator." : "Student accounts are created and managed by your library administrator."}
             </p>
           </div>
         </section>

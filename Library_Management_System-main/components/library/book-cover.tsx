@@ -2,18 +2,72 @@
 
 import { useEffect, useState } from "react"
 import Image from "next/image"
-import { BookOpen } from "lucide-react"
+import useSWR from "swr"
+import { BookOpen, Star } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card"
+import type { BookRatingSummary } from "@/lib/types"
 
 interface BookCoverProps {
+  bookId?: number
   src?: string | null
   title: string
   author: string
   year: number
   genre: string
   className?: string
+}
+
+const fetchRatings = async (url: string): Promise<BookRatingSummary[]> => {
+  const response = await fetch(url)
+  const data = await response.json()
+  if (!response.ok) throw new Error(data?.message || "Unable to load book ratings.")
+  return data
+}
+
+function BookRatingDetails({
+  rating,
+  loading,
+  error,
+  compact = false,
+}: {
+  rating?: BookRatingSummary
+  loading: boolean
+  error?: Error
+  compact?: boolean
+}) {
+  if (error) {
+    return <p role="alert" className="text-xs text-destructive">Unable to load rating: {error.message}</p>
+  }
+  if (loading || !rating) {
+    return <p className="text-xs text-muted-foreground">{loading ? "Loading rating..." : "No ratings yet."}</p>
+  }
+
+  const filledStars = Math.round(rating.average_rating ?? 0)
+  return (
+    <div className="space-y-1">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <div className="flex items-center" role="img" aria-label={`Average rating ${rating.average_rating?.toFixed(1) ?? "not rated"} out of 5`}>
+          {Array.from({ length: 5 }, (_, index) => (
+            <Star
+              key={index}
+              className={`${compact ? "h-3.5 w-3.5" : "h-4 w-4"} ${index < filledStars ? "fill-amber-400 text-amber-500" : "text-slate-300 dark:text-slate-600"}`}
+              aria-hidden="true"
+            />
+          ))}
+        </div>
+        <span className="text-xs font-medium text-slate-700 dark:text-slate-200">
+          {rating.average_rating === null
+            ? "Not rated yet"
+            : `${rating.average_rating.toFixed(1)} / 5 · ${rating.rating_count} rating${rating.rating_count === 1 ? "" : "s"}`}
+        </span>
+      </div>
+      {rating.my_rating !== null && (
+        <p className="text-xs text-muted-foreground">Your rating: {rating.my_rating} / 5</p>
+      )}
+    </div>
+  )
 }
 
 function BookMetadata({ author, year, genre }: Pick<BookCoverProps, "author" | "year" | "genre">) {
@@ -29,10 +83,15 @@ function BookMetadata({ author, year, genre }: Pick<BookCoverProps, "author" | "
   )
 }
 
-export function BookCover({ src, title, author, year, genre, className }: BookCoverProps) {
+export function BookCover({ bookId, src, title, author, year, genre, className }: BookCoverProps) {
   const [previewOpen, setPreviewOpen] = useState(false)
   const [hoverOpen, setHoverOpen] = useState(false)
   const [imageFailed, setImageFailed] = useState(false)
+  const { data: ratings, error: ratingError, isLoading: ratingsLoading } = useSWR<BookRatingSummary[]>(
+    bookId && (previewOpen || hoverOpen) ? "/api/ratings" : null,
+    fetchRatings,
+  )
+  const rating = ratings?.find((item) => item.book_id === bookId)
 
   useEffect(() => {
     setImageFailed(false)
@@ -88,6 +147,9 @@ export function BookCover({ src, title, author, year, genre, className }: BookCo
             <div className="min-w-0 space-y-2">
               <p className="line-clamp-2 break-words text-sm font-semibold text-slate-900 dark:text-slate-100">{title}</p>
               <BookMetadata author={author} year={year} genre={genre} />
+              {bookId !== undefined && (
+                <BookRatingDetails rating={rating} loading={ratingsLoading} error={ratingError} compact />
+              )}
               <p className="text-xs text-muted-foreground sm:hidden">Tap the cover for a larger preview</p>
             </div>
           </div>
@@ -117,6 +179,12 @@ export function BookCover({ src, title, author, year, genre, className }: BookCo
               </div>
             )}
             <BookMetadata author={author} year={year} genre={genre} />
+            {bookId !== undefined && (
+              <div className="rounded-lg border border-emerald-100 p-3 dark:border-slate-800">
+                <p className="mb-2 text-sm font-medium">Book rating</p>
+                <BookRatingDetails rating={rating} loading={ratingsLoading} error={ratingError} />
+              </div>
+            )}
           </div>
         </DialogContent>
       </Dialog>

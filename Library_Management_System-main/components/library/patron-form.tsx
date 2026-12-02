@@ -11,12 +11,13 @@ interface PatronFormProps {
   patron?: Patron | null
   open: boolean
   onClose: () => void
-  onSubmit: (data: { id: number; name: string }) => Promise<boolean>
+  onSubmit: (data: { id: number; name: string; password?: string }) => Promise<boolean>
 }
 
 export function PatronForm({ patron, open, onClose, onSubmit }: PatronFormProps) {
   const [id, setId] = useState(patron?.id?.toString() || "")
   const [name, setName] = useState(patron?.name || "")
+  const [password, setPassword] = useState("")
   const [loading, setLoading] = useState(false)
 
   const isEdit = !!patron
@@ -28,6 +29,7 @@ export function PatronForm({ patron, open, onClose, onSubmit }: PatronFormProps)
       const saved = await onSubmit({
         id: Number(id),
         name,
+        ...(password ? { password } : {}),
       })
       if (saved) onClose()
     } finally {
@@ -44,6 +46,7 @@ export function PatronForm({ patron, open, onClose, onSubmit }: PatronFormProps)
   useEffect(() => {
     setId(patron?.id?.toString() || "")
     setName(patron?.name || "")
+    setPassword("")
   }, [patron, open])
 
   return (
@@ -52,7 +55,9 @@ export function PatronForm({ patron, open, onClose, onSubmit }: PatronFormProps)
         <DialogHeader>
           <DialogTitle>{isEdit ? "Edit Patron" : "Add New Patron"}</DialogTitle>
           <DialogDescription>
-            {isEdit ? "Update the patron details below." : "Fill in the details to register a new library patron."}
+            {isEdit
+              ? "Update patron details or set a new student login password."
+              : "Register a patron now. You can set their student login password later by editing the patron."}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -70,6 +75,24 @@ export function PatronForm({ patron, open, onClose, onSubmit }: PatronFormProps)
               required
             />
           </div>
+          {isEdit && (
+            <div className="space-y-2">
+              <Label htmlFor="student-password">New student password</Label>
+              <Input
+                id="student-password"
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                maxLength={128}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Leave blank to keep current password"
+              />
+              <p className="text-xs text-muted-foreground">
+                {patron?.has_login ? "Leave blank to keep the current student password." : "Set a password to enable student sign-in."}
+              </p>
+            </div>
+          )}
           <div className="space-y-2">
             <Label htmlFor="name">Name</Label>
             <Input

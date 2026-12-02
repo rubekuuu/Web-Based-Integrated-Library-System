@@ -168,6 +168,7 @@ export function BookForm({ book, open, onClose, onSubmit }: BookFormProps) {
               <div className="flex min-w-0 flex-col items-start gap-3 sm:flex-row sm:items-center">
                 {book?.cover_image && !coverImage && (
                   <BookCover
+                    bookId={book.id}
                     src={book.cover_image}
                     title={book.title}
                     author={book.author}
