@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server"
 import { borrowBook, extendBookLoan, returnBook } from "@/lib/library-data"
-import { isAuthenticatedRequest, unauthorizedResponse } from "@/lib/auth"
+import { isAdminRequest, unauthorizedResponse } from "@/lib/auth"
 
 export async function POST(request: Request) {
-  if (!isAuthenticatedRequest(request)) return unauthorizedResponse()
+  if (!isAdminRequest(request)) return unauthorizedResponse()
   try {
     const body = await request.json()
     const { action, bookId, patronId, durationDays, extensionDays } = body

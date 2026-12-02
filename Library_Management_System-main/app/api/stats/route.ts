@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server"
-import { getStatistics } from "@/lib/library-data"
-import { isAuthenticatedRequest, unauthorizedResponse } from "@/lib/auth"
+import { getBookHighlights, getStatistics } from "@/lib/library-data"
+import { getRequestSession, unauthorizedResponse } from "@/lib/auth"
 
 export async function GET(request: Request) {
-  if (!isAuthenticatedRequest(request)) return unauthorizedResponse()
-  const stats = await getStatistics()
+  const session = getRequestSession(request)
+  if (!session) return unauthorizedResponse()
+  const stats = session.role === "admin" ? await getStatistics() : await getBookHighlights()
   return NextResponse.json(stats)
 }

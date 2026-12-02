@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { loadBooks, addBook, updateBook, deleteBook, getBookCoverKey } from "@/lib/library-data"
-import { isAuthenticatedRequest, unauthorizedResponse } from "@/lib/auth"
+import { getRequestSession, isAdminRequest, unauthorizedResponse } from "@/lib/auth"
 import { deleteBookCover, uploadBookCover } from "@/lib/book-covers"
 
 interface BookRequest {
@@ -55,10 +55,11 @@ async function deleteStoredCover(key: string) {
 }
 
 export async function GET(request: Request) {
-  if (!isAuthenticatedRequest(request)) return unauthorizedResponse()
+  const session = getRequestSession(request)
+  if (!session) return unauthorizedResponse()
   
   try {
-    const books = await loadBooks()
+    const books = await loadBooks(session.role === "student" ? session.id : undefined)
     return NextResponse.json(books)
   } catch (error) {
     console.error("GET /api/books error:", error)
@@ -67,7 +68,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  if (!isAuthenticatedRequest(request)) return unauthorizedResponse()
+  if (!isAdminRequest(request)) return unauthorizedResponse()
   
   try {
     const body = await readBookRequest(request)
@@ -108,7 +109,7 @@ export async function POST(request: Request) {
 }
 
 export async function PUT(request: Request) {
-  if (!isAuthenticatedRequest(request)) return unauthorizedResponse()
+  if (!isAdminRequest(request)) return unauthorizedResponse()
   
   try {
     const body = await readBookRequest(request)
@@ -163,7 +164,7 @@ export async function PUT(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  if (!isAuthenticatedRequest(request)) return unauthorizedResponse()
+  if (!isAdminRequest(request)) return unauthorizedResponse()
   
   try {
     const { searchParams } = new URL(request.url)
